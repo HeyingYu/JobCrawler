@@ -1,0 +1,40 @@
+name: Daily Job Crawl
+
+on:
+  schedule:
+    # 8:00 AM Pacific (15:00 UTC). Adjust as you like; cron is in UTC.
+    - cron: "0 15 * * *"
+  workflow_dispatch:        # lets you trigger a run manually from the Actions tab
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # allows committing the CSV + seen_jobs.json back
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install requests openpyxl
+
+      - name: Run crawler
+        run: python crawler.py
+
+      - name: Email results
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          EMAIL_TO: ydana609@gmail.com
+        run: python send_email.py
+
+      - name: Commit results
+        run: |
+          git config user.name "job-crawler-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add job_matches_*.csv seen_jobs.json
+          git commit -m "Job matches $(date +%F)" || echo "no changes"
+          git push
